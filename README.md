@@ -11,16 +11,6 @@
 
 本仓库提供驱动源码和示例素材。请准备带有 STM32F1 HAL、CMSIS、启动文件、`main.h` 和外设初始化代码的工程。下文以 STM32F103RC 和 Keil AC6 为例。
 
-> [!IMPORTANT]
-> **先在接入工程中修正两处指针传参。** 当前版本的 [SPI_Device.c](Device/SPI_Device.c) 在 Arm Compiler 6.24 下会报两处类型错误。下表给出需要替换的完整语句。
-
-| 位置 | 在接入工程中使用的写法 | 原因 |
-| --- | --- | --- |
-| [第 79 行](Device/SPI_Device.c#L79) | `xSemaphoreGiveFromISR(Data->tx_sem, &xHigher);` | FreeRTOS 通过指针写回是否需要切换任务 |
-| [第 87 行](Device/SPI_Device.c#L87) | `.hspi = &hspi3` | 私有数据的 `hspi` 成员保存 HAL 句柄地址 |
-
-[示例函数 LCD_Task](Device/LCD_Driver.c) 显示图片后会返回。FreeRTOS 任务入口不能直接返回。下方的 `DisplayTask` 包装了示例函数，并在绘制后删除当前任务。LCD 会保留画面。
-
 ## 1. 添加文件
 
 | 路径 | 用途 |
@@ -59,7 +49,7 @@
 
 ## 3. 第一次点亮
 
-完成前面的指针修正和外设配置后，将以下包装任务放在应用层。
+完成外设配置后，将以下包装任务放在应用层。首次编译前，请按文末的[程序纠错](#程序纠错)检查代码。
 
 ```c
 #include "LCD_Driver.h"
@@ -138,4 +128,22 @@ LCD_ShowImage(0, 0, img_logo_WIDTH, img_logo_HEIGHT, img_logo);
 - **图片不显示** — 检查函数返回值。240 像素宽的图片只能从 `x = 0` 开始。直接传入 PNG 文件字节或跳过 5 字节图片头都会导致解析失败。
 - **多任务绘制错位** — 驱动共用静态行缓冲区和 SPI3。可让一个任务统一绘制，或用互斥锁保护整个绘制调用。DMA 完成信号量只负责通知传输完成。
 
+## 许可说明
+
 FreeRTOS 内核文件保留了原作者的版权声明与 MIT 许可文本，详见 [FreeRTOS.h](FreeRTOS/Inc/FreeRTOS.h)。
+
+## 程序纠错
+
+### SPI 指针传参
+
+> [!IMPORTANT]
+> **先在接入工程中修正两处指针传参。** 当前版本的 [SPI_Device.c](Device/SPI_Device.c) 在 Arm Compiler 6.24 下会报两处类型错误。下表给出需要替换的完整语句。
+
+| 位置 | 在接入工程中使用的写法 | 原因 |
+| --- | --- | --- |
+| [第 79 行](Device/SPI_Device.c#L79) | `xSemaphoreGiveFromISR(Data->tx_sem, &xHigher);` | FreeRTOS 通过指针写回是否需要切换任务 |
+| [第 87 行](Device/SPI_Device.c#L87) | `.hspi = &hspi3` | 私有数据的 `hspi` 成员保存 HAL 句柄地址 |
+
+### FreeRTOS 任务返回
+
+[示例函数 LCD_Task](Device/LCD_Driver.c) 显示图片后会返回。FreeRTOS 任务入口不能直接返回。第 3 节的 `DisplayTask` 包装了示例函数，并在绘制后删除当前任务。LCD 会保留画面。
